@@ -173,7 +173,7 @@ Expected files can use any [coduo/php-matcher](https://github.com/coduo/php-matc
 }
 ```
 
-REST responses and arrays are compared as JSON, console output and form errors as text, Twig templates as HTML, and PDFs by text and page images.
+REST responses and arrays are compared as JSON, console output and form errors as text, Twig templates as HTML, PDFs by text and page images, and pages in a browser by [screenshot](#screenshots).
 REST responses and console output without an expected file must be empty, so tests of commands that print nothing don't need one.
 
 ### Updating expected files
@@ -360,6 +360,26 @@ public function testCheckout(): void
 ```
 
 Without an argument, it checks the current page of the test. Pass a page to check another one, for example a popup: `self::assertPageHasNoErrors($popup)`.
+
+### Screenshots
+
+`assertMatchesScreenshot()` compares an element or a page with the picture in the expected file of the test, for example `Expected/testShowsTheCart-1.webp`.
+Playwright takes the picture once the page has stopped changing. It needs `playwright-php/playwright` 1.6 or later.
+
+```php
+public function testShowsTheCart(): void
+{
+    $page = $this->visit('/cart');
+
+    $this->assertMatchesScreenshot($page->locator('main'));
+}
+```
+
+- **Updating:** the pictures are updated like every other [expected file](#updating-expected-files). While the `SnapshotUpdaterExtension` is registered, a missing or different picture is written and the test fails that one time. If the page never stops changing, the picture is replaced with one of an intermediate state, and the test keeps failing.
+- **Without the extension:** a missing picture is an error and is not written. Playwright's own `PLAYWRIGHT_UPDATE_SNAPSHOTS=changed` still replaces a different one, and the test passes.
+- **Differences:** the expected picture, the actual one and their difference are kept in `var/e2e-screenshots-<browser>`. Override `screenshotOutputDirectory()` to keep them elsewhere. With the Imagick extension, the failure also lists the largest areas that differ, for where nobody can look at the pictures, like in the log of a CI job.
+- **Options:** the second argument takes Playwright's `ToHaveScreenshotOptions`, for example to mask an element that always changes. For a page, `fullPage` also takes what is outside the visible part. The default `threshold` of `0.2` does not notice a similar color, like `#4d7ad6` instead of `#3366cc`; `0.02` does.
+- **Stable pictures:** take them with the same browser version and the same fonts everywhere, for example in the same Docker image. The default comparator ignores anti-aliasing, but not a letter drawn a fraction of a pixel further to the right. The `ssim-cie94` comparator accepts some of those differences.
 
 ### Live Components and Turbo
 

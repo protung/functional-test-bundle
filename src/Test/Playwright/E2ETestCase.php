@@ -5,12 +5,25 @@ declare(strict_types=1);
 namespace Speicher210\FunctionalTestBundle\Test\Playwright;
 
 use LogicException;
+use PHPUnit\Framework\ExpectationFailedException;
+use Playwright\Assertions\Failure\AssertionException;
+use Playwright\Assertions\Options\ToHaveScreenshotOptions;
 use Playwright\Console\ConsoleMessage;
+use Playwright\Locator\LocatorInterface;
 use Playwright\Page\PageInterface;
 use Playwright\PageError\PageErrorInterface;
 use Playwright\Symfony\Test\PlaywrightTestCase;
+use Playwright\Testing\Expect;
+use Playwright\Testing\ExpectDecorator;
+use Psl\File;
+use Psl\Filesystem;
 use Psl\SecureRandom;
+use Psl\Str;
+use Psl\Type;
 use Psl\Vec;
+use SebastianBergmann\Comparator\ComparisonFailure;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater\DriverConfigurator;
 use Speicher210\FunctionalTestBundle\Test\Concern\AssertsResponseSnapshots;
 use Speicher210\FunctionalTestBundle\Test\Concern\FunctionalTest;
 
@@ -120,6 +133,55 @@ abstract class E2ETestCase extends PlaywrightTestCase
             self::NOTHING_IS_BUSY,
             ['token' => SecureRandom\string(16), 'quietPeriod' => $quietPeriod, 'settlePeriod' => self::SETTLE_PERIOD],
         );
+    }
+
+    /**
+     * Asserts that a page or an element looks like the picture in the expected file of the test, a lossless WebP.
+     *
+     * Playwright takes the picture once the page has stopped changing. When it looks different, the expected picture,
+     * the actual one and their difference are kept in the screenshot output directory.
+     */
+    final protected function assertMatchesScreenshot(
+        LocatorInterface|PageInterface $subject,
+        ToHaveScreenshotOptions|null $options = null,
+    ): void {
+        $expectedFile = $this->getExpectedContentFile('webp');
+
+        // Playwright writes a missing picture on its own, also when the updater is not enabled.
+        if (! Filesystem\is_file($expectedFile) && ! DriverConfigurator::isOutputUpdaterEnabled()) {
+            throw File\Exception\NotFoundException::for($expectedFile);
+        }
+
+        try {
+            new ExpectDecorator(new Expect($subject, outputDir: static::screenshotOutputDirectory()), $this)
+                ->toHaveScreenshot($expectedFile, $options);
+        } catch (AssertionException $exception) {
+            $message    = $exception->getMessage();
+            $actualFile = $exception->actual;
+
+            // There is no actual picture when Playwright just wrote a missing one, or when it could not take any.
+            if (Type\non_empty_string()->matches($actualFile)) {
+                $message .= ScreenshotDifference::describe(Str\strip_suffix($actualFile, '-actual.webp') . '-diff.png');
+
+                if (DriverConfigurator::isOutputUpdaterEnabled()) {
+                    SnapshotUpdater::updateBinary(
+                        new ComparisonFailure(File\read($expectedFile), File\read($actualFile), '', ''),
+                        $expectedFile,
+                    );
+                }
+            }
+
+            // Without the comparison failure, because PHPUnit prints its raw binary content in the TeamCity output.
+            throw new ExpectationFailedException($message);
+        }
+    }
+
+    /**
+     * Where the pictures of a failed screenshot assertion are kept. Playwright adds the name of the browser to it.
+     */
+    protected static function screenshotOutputDirectory(): string
+    {
+        return static::getKernel()->getProjectDir() . '/var/e2e-screenshots';
     }
 
     private static function getCurrentPage(): PageInterface

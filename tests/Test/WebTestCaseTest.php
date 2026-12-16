@@ -17,6 +17,8 @@ final class WebTestCaseTest extends TestCase
              * @param non-empty-string $type
              *
              * @return non-empty-string
+             *
+             * @phpstan-impure
              */
             public function testGetExpectedResponseContentFile(string $type): string
             {
