@@ -13,11 +13,13 @@ use Psl\Str;
 use Psl\Type;
 use RuntimeException;
 use Speicher210\FunctionalTestBundle\Constraint\ResponseHeaderSame;
+use Speicher210\FunctionalTestBundle\Constraint\ResponseIsFileDownload;
 use Speicher210\FunctionalTestBundle\Constraint\ResponseStatusCodeSame;
 use Speicher210\FunctionalTestBundle\VfsStreamSetup;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Storage\MockFileSessionStorage;
@@ -124,6 +126,33 @@ abstract class WebTestCase extends KernelTestCase
                 $response->headers->get('Location') ?? '',
             ),
         );
+    }
+
+    /**
+     * Asserts that the last response of the client is a file download, and returns the content it sent.
+     *
+     * The content comes from the client, because getContent() of a BinaryFileResponse or a StreamedResponse returns false,
+     * and a BinaryFileResponse can delete its file after sending it.
+     *
+     * @param string $expectedFileName The name the browser saves the file with, also when it is not ASCII.
+     */
+    public static function assertResponseIsFileDownload(
+        KernelBrowser $client,
+        string $expectedFileName,
+        string|null $expectedContentType = null,
+        string $expectedDisposition = HeaderUtils::DISPOSITION_ATTACHMENT,
+        string $message = '',
+    ): string {
+        $response = $client->getResponse();
+
+        static::assertResponseStatusCode($response, Response::HTTP_OK, $message);
+        static::assertThat($response, new ResponseIsFileDownload($expectedFileName, $expectedDisposition), $message);
+
+        if ($expectedContentType !== null) {
+            static::assertResponseHeaderSame($response, 'Content-Type', $expectedContentType, $message);
+        }
+
+        return $client->getInternalResponse()->getContent();
     }
 
     /**

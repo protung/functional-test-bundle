@@ -173,7 +173,7 @@ Expected files can use any [coduo/php-matcher](https://github.com/coduo/php-matc
 }
 ```
 
-REST responses and arrays are compared as JSON, console output and form errors as text, Twig templates as HTML, PDFs by text and page images, and pages in a browser by [screenshot](#screenshots).
+REST responses and arrays are compared as JSON, console output and form errors as text, Twig templates as HTML, PDFs by text and page images, pages in a browser by [screenshot](#screenshots), and any other string byte by byte with `assertStringEqualsExpectedFile()`.
 REST responses and console output without an expected file must be empty, so tests of commands that print nothing don't need one.
 
 ### Updating expected files
@@ -202,6 +202,7 @@ The extension was previously called `RestRequestFailTestExpectedOutputFileUpdate
 ### Updating expected files from your own assertions
 
 Your own snapshot assertions can use the same mechanism: catch the `ExpectationFailedException`, update the file when the updater is enabled, and rethrow the exception.
+A string that is compared as it is doesn't need its own assertion: `assertStringEqualsExpectedFile($actual, 'csv')` does this already.
 
 ```php
 use PHPUnit\Framework\ExpectationFailedException;
@@ -234,7 +235,7 @@ The expected file has to exist, even empty, because an assertion on a missing fi
 | Class | Use it for |
 |---|---|
 | `Test\KernelTestCase` | Anything that needs the kernel: services, Doctrine, fixtures, expected files. All other test cases below build on it. |
-| `Test\WebTestCase` | Requests through the `KernelBrowser`, response assertions, upload helpers. |
+| `Test\WebTestCase` | Requests through the `KernelBrowser`, response and [file download](#testing-file-downloads) assertions, upload helpers. |
 | `Test\RestControllerWebTestCase` | REST endpoints with JSON snapshots and authentication. |
 | `Test\Command\CommandTestCase` | Console commands, with the output compared to an expected file. |
 | `Test\Symfony\Form\FormTypeTestCase` | Form types: submitted data, or errors compared to an expected file. |
@@ -288,6 +289,29 @@ final class UserControllerTest extends RestControllerWebTestCase
 - Responses compared with an expected file must be `application/json`, or `application/problem+json` for errors. Both can be changed by overriding a method.
 - `loginAs()` and `loginAsAdmin()` authenticate the requests that follow in the test.
 - The 401, 403 and 404 assertions compare with bundled problem responses, which can be replaced as well.
+
+## Testing file downloads
+
+`assertResponseIsFileDownload()` checks that the last response of a client is a file download, and returns the content it sent:
+
+```php
+public function testDownloadsTheReport(): void
+{
+    $client = static::createClient();
+    $client->request(Request::METHOD_GET, '/reports/1/download');
+
+    $content = self::assertResponseIsFileDownload($client, 'Datenlöschbericht 1.pdf', 'application/pdf');
+
+    self::assertSame(DummyFile::Pdf->content(), $content);
+}
+```
+
+- **Checks:** the status is 200, the `Content-Disposition` is `attachment` with the file name, and the `Content-Type` is the given one, if any. For files that the browser shows instead of saving, like previews, pass `HeaderUtils::DISPOSITION_INLINE` as `expectedDisposition`.
+- **Content type:** it is compared as a whole. Symfony adds the charset to `text/*` types, so a CSV export is `text/csv; charset=UTF-8`.
+- **File name:** the name the browser saves the file with. The header is parsed, so the name can be quoted, and a name that isn't ASCII is read from `filename*`. Its ASCII fallback in `filename` is not checked.
+- **Content:** it comes from the client, so it is the same for a `BinaryFileResponse`, also one with `deleteFileAfterSend()`, a `StreamedResponse` or any other response. The `getContent()` of the first two returns `false`.
+- **Comparing:** compare the content in whatever way fits the file. `$this->assertStringEqualsExpectedFile($content, 'csv')` compares it byte by byte with the next [expected file](#expected-files-snapshots), and the updater writes a missing or different one.
+  Text, like a CSV export, fails with a diff, and binary content with both sizes and the offset of the first difference. For a generated PDF, whose bytes change on every run, compare the text with `assertPdfTextEqualsFile()` from `Test\Assert\Pdf`.
 
 ## End-to-end tests with Playwright
 

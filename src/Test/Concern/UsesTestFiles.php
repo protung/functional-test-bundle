@@ -13,7 +13,9 @@ use Psl\Str;
 use Psl\Type;
 use ReflectionObject;
 use RuntimeException;
+use SebastianBergmann\Comparator\ComparisonFailure;
 use Speicher210\FunctionalTestBundle\Constraint\JsonContentMatches;
+use Speicher210\FunctionalTestBundle\Constraint\StringEqualsFile;
 use Speicher210\FunctionalTestBundle\SnapshotUpdater;
 use Speicher210\FunctionalTestBundle\SnapshotUpdater\DriverConfigurator;
 
@@ -178,6 +180,27 @@ trait UsesTestFiles
                     $comparisonFailure,
                     $expectedFile,
                 );
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Asserts that the string is identical to the next expected file of the test, byte by byte.
+     *
+     * @param non-empty-string $type The file extension of the expected file.
+     */
+    protected function assertStringEqualsExpectedFile(string $actual, string $type): void
+    {
+        $expectedFile = $this->getExpectedContentFile($type);
+
+        try {
+            static::assertFileExists($expectedFile);
+            static::assertThat($actual, new StringEqualsFile($expectedFile));
+        } catch (ExpectationFailedException $e) {
+            if (DriverConfigurator::isOutputUpdaterEnabled()) {
+                SnapshotUpdater::updateBinary(new ComparisonFailure(null, $actual, '', ''), $expectedFile);
             }
 
             throw $e;
