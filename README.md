@@ -297,7 +297,7 @@ It extends that package's `PlaywrightTestCase` and adds the fixtures, service mo
 Install the package and a browser. The installer needs Node.js 20 or later:
 
 ```bash
-composer require --dev playwright-php/playwright-symfony:^0.12
+composer require --dev playwright-php/playwright-symfony:^0.13
 vendor/bin/playwright-install chromium
 ```
 
@@ -338,7 +338,8 @@ final class UserProfileTest extends E2ETestCase
 
 - The browser's requests are handled by the kernel of the test, in the same PHP process. Fixtures, mocked services and the DAMA transaction apply to them, also across several `visit()` calls.
 - Fixtures are declared like in the other test cases. Playwright's own `loadFixtures(array)` hook is final and throws an exception.
-- For the page and the response, use Playwright's assertions and helpers. The `KernelBrowser` helpers and response assertions of `WebTestCase` are not available, except `assertResponseContentMatchesFile()` and `assertJsonResponseContent()`, which take the response from `getLastResponse()`.
+- For the page and the response, use Playwright's assertions and helpers. Symfony's DOM assertions, like `assertSelectorTextContains()`, check the current page in the browser; since playwright-symfony 0.13 they retry for up to five seconds, see `getDomAssertionTimeout()`.
+  The `KernelBrowser` helpers and response assertions of `WebTestCase` are not available, except `assertResponseContentMatchesFile()` and `assertJsonResponseContent()`, which take the response from `getLastResponse()`.
 - `PlaywrightTestCase` removes all exception handlers in `tearDown()`, also the ones that were active before the test. PHPUnit then reports the test as risky ("removed exception handlers other than its own").
   This happens when a kernel is booted outside a test, like in the bundle's bootstrap file, and `symfony/runtime` is not installed: Symfony's `ErrorHandler` then stays registered as exception handler. Install `symfony/runtime`, which Symfony Flex applications already have, to avoid it.
 
