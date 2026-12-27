@@ -208,7 +208,11 @@ When updating JSON files, the extension keeps what makes snapshots stable:
 - **Fixed values** from the `fields` parameter, a JSON object, are always written for those keys, at any depth.
   Use it for values that change on every run, like timestamps.
 
-Text files, like the expected output of a console command, are rewritten as a whole with the actual output, so their patterns are lost: put them back after updating.
+Text files, like the expected output of a console command or the HTML of a response, are rewritten as a whole with the actual output, so their patterns are lost: put them back after updating.
+
+`assertResponseContentMatchesFile()` also creates a missing expected file.
+It updates the file as JSON when the file and the response are both JSON, and writes the response as it is otherwise.
+The content of a `BinaryFileResponse` or a `StreamedResponse` is only known after sending it, so nothing is written for them: use [`assertResponseIsFileDownload()`](#testing-file-downloads) instead.
 
 To add a new REST snapshot, create the expected file with `{}` as content (the [stub command](#creating-test-stubs) can do this) and run the test with the extension.
 

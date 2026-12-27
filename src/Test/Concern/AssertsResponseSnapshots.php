@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace Speicher210\FunctionalTestBundle\Test\Concern;
 
+use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
+use Psl\File;
+use Psl\Json;
+use SebastianBergmann\Comparator\ComparisonFailure;
 use Speicher210\FunctionalTestBundle\Constraint\JsonContentMatches;
 use Speicher210\FunctionalTestBundle\Constraint\ResponseContentMatchesFile;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater\DriverConfigurator;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater\Exception\ActualNotSerializable;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater\Exception\ExpectedNotSerializable;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -40,8 +48,25 @@ trait AssertsResponseSnapshots
         string $expectedFile,
         string $message = '',
     ): void {
-        static::assertFileExists($expectedFile);
-        static::assertThat($response, new ResponseContentMatchesFile($expectedFile), $message);
+        try {
+            static::assertFileExists($expectedFile);
+            static::assertThat($response, new ResponseContentMatchesFile($expectedFile), $message);
+        } catch (ExpectationFailedException $e) {
+            // The content of a BinaryFileResponse or a StreamedResponse is only known after sending it.
+            $actual = $response->getContent();
+            if ($actual !== false && $expectedFile !== '' && DriverConfigurator::isOutputUpdaterEnabled()) {
+                try {
+                    SnapshotUpdater::updateJson(
+                        new ComparisonFailure(Json\decode(File\read($expectedFile), false), Json\decode($actual, false), '', ''),
+                        $expectedFile,
+                    );
+                } catch (File\Exception\NotFoundException | Json\Exception\DecodeException | ActualNotSerializable | ExpectedNotSerializable) {
+                    SnapshotUpdater::updateBinary(new ComparisonFailure(null, $actual, '', ''), $expectedFile);
+                }
+            }
+
+            throw $e;
+        }
     }
 
     public static function assertJsonResponseContent(
