@@ -250,7 +250,7 @@ The expected file has to exist, even empty, because an assertion on a missing fi
 | Class | Use it for |
 |---|---|
 | `Test\KernelTestCase` | Anything that needs the kernel: services, Doctrine, fixtures, expected files. All other test cases below build on it. |
-| `Test\WebTestCase` | Requests through the `KernelBrowser`, response and [file download](#testing-file-downloads) assertions, upload helpers. |
+| `Test\WebTestCase` | Requests through the `KernelBrowser`, [response](#testing-responses) and [file download](#testing-file-downloads) assertions, upload helpers. |
 | `Test\RestControllerWebTestCase` | REST endpoints with JSON snapshots and authentication. |
 | `Test\Command\CommandTestCase` | Console commands, with the output compared to an expected file, which can use patterns. |
 | `Test\Symfony\Form\FormTypeTestCase` | Form types: submitted data, or errors compared to an expected file. |
@@ -304,6 +304,42 @@ final class UserControllerTest extends RestControllerWebTestCase
 - Responses compared with an expected file must be `application/json`, or `application/problem+json` for errors. Both can be changed by overriding a method.
 - `loginAs()` and `loginAsAdmin()` authenticate the requests that follow in the test.
 - The 401, 403 and 404 assertions compare with bundled problem responses, which can be replaced as well.
+
+## Testing responses
+
+`WebTestCase` has assertions for the status code, a header and the redirect of a response.
+Any other test case that has a `Response` gets them from the `Test\Concern\AssertsResponses` trait, for example a `KernelTestCase` that calls a controller directly:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Controller\LogoutController;
+use Speicher210\FunctionalTestBundle\Test\Concern\AssertsResponses;
+use Speicher210\FunctionalTestBundle\Test\KernelTestCase;
+use Symfony\Component\HttpFoundation\Response;
+
+final class LogoutControllerTest extends KernelTestCase
+{
+    use AssertsResponses;
+
+    public function testRedirectsToTheLogin(): void
+    {
+        $response = $this->getContainerService(LogoutController::class)->logout();
+
+        self::assertResponseStatusCode($response, Response::HTTP_FOUND);
+        self::assertResponseHeaderSame($response, 'Clear-Site-Data', '"cookies"');
+        self::assertResponseRedirectsToUrl($response, '/login');
+    }
+}
+```
+
+- **Where:** the trait works in every PHPUnit test case, also in a plain `TestCase`, except in those that extend Symfony's own `WebTestCase`, like `E2ETestCase`, or use its `WebTestAssertionsTrait`. These already have an `assertResponseHeaderSame()` with other parameters, so PHP stops with a fatal error.
+  Use the constraints there: `self::assertThat($response, new ResponseStatusCodeSame(200))`, or `ResponseHeaderSame` for a header, both from the `Constraint` namespace.
+- **File downloads:** `assertResponseIsFileDownload()` is only in `WebTestCase`, because it takes the content from the client.
 
 ## Testing file downloads
 
@@ -378,7 +414,7 @@ final class UserProfileTest extends E2ETestCase
 - The browser's requests are handled by the kernel of the test, in the same PHP process. Fixtures, mocked services and the DAMA transaction apply to them, also across several `visit()` calls.
 - Fixtures are declared like in the other test cases. Playwright's own `loadFixtures(array)` hook is final and throws an exception.
 - For the page and the response, use Playwright's assertions and helpers. Symfony's DOM assertions, like `assertSelectorTextContains()`, check the current page in the browser; since playwright-symfony 0.13 they retry for up to five seconds, see `getDomAssertionTimeout()`.
-  The `KernelBrowser` helpers and response assertions of `WebTestCase` are not available, except `assertResponseContentMatchesFile()` and `assertJsonResponseContent()`, which take the response from `getLastResponse()`.
+  The `KernelBrowser` helpers and response assertions of `WebTestCase` are not available, except `assertResponseContentMatchesFile()` and `assertJsonResponseContent()`, which take the response from `getLastResponse()`. The [`AssertsResponses`](#testing-responses) trait can't be used either.
 - `PlaywrightTestCase` removes all exception handlers in `tearDown()`, also the ones that were active before the test. PHPUnit then reports the test as risky ("removed exception handlers other than its own").
   This happens when a kernel is booted outside a test, like in the bundle's bootstrap file, and `symfony/runtime` is not installed: Symfony's `ErrorHandler` then stays registered as exception handler. Install `symfony/runtime`, which Symfony Flex applications already have, to avoid it.
 
@@ -493,6 +529,7 @@ Register them as public services in the test environment, otherwise Symfony remo
 |---|---|
 | `Test\Carbon\CarbonClockSensitiveTestCase` | Freezes Carbon's clock during each test. |
 | `Test\Symfony\Clock\SymfonyClockSensitiveTestCase` | Freezes the Symfony clock during each test. |
+| `Test\Concern\AssertsResponses` | Asserts the status code, a header or the redirect of a response, see [Testing responses](#testing-responses). Included in `WebTestCase`. |
 | `Test\Assert\Pdf` | Compares a PDF's text or page images with expected files. Needs `spatie/pdf-to-text`, `spatie/pdf-to-image` and `ext-imagick`. |
 | `Test\Assert\Image` | Compares two images. Needs `ext-imagick`. Included in `KernelTestCase`. |
 | `Test\MockObject\AbstractClass` | Mocks the abstract methods of a class and keeps its concrete methods. |
