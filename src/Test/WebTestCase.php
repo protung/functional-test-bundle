@@ -9,12 +9,9 @@ use ImagickPixel;
 use InvalidArgumentException;
 use org\bovigo\vfs\content\LargeFileContent;
 use org\bovigo\vfs\vfsStream;
-use Psl\Str;
 use Psl\Type;
 use RuntimeException;
-use Speicher210\FunctionalTestBundle\Constraint\ResponseHeaderSame;
 use Speicher210\FunctionalTestBundle\Constraint\ResponseIsFileDownload;
-use Speicher210\FunctionalTestBundle\Constraint\ResponseStatusCodeSame;
 use Speicher210\FunctionalTestBundle\VfsStreamSetup;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\BrowserKit\Cookie;
@@ -32,10 +29,9 @@ use function sprintf;
 use function sys_get_temp_dir;
 use function tempnam;
 
-use const PHP_EOL;
-
 abstract class WebTestCase extends KernelTestCase
 {
+    use Concern\AssertsResponses;
     use Concern\AssertsResponseSnapshots;
 
     protected const string IMAGE_TYPE_BMP = 'bmp';
@@ -100,32 +96,6 @@ abstract class WebTestCase extends KernelTestCase
 
         $cookie = new Cookie($sessionStorage->getName(), $sessionStorage->getId());
         $client->getCookieJar()->set($cookie);
-    }
-
-    public static function assertResponseStatusCode(Response $response, int $expectedCode, string $message = ''): void
-    {
-        static::assertThat($response, new ResponseStatusCodeSame($expectedCode), $message);
-    }
-
-    public static function assertResponseHeaderSame(
-        Response $response,
-        string $headerName,
-        string $expectedValue,
-        string $message = '',
-    ): void {
-        static::assertThat($response, new ResponseHeaderSame($headerName, $expectedValue), $message);
-    }
-
-    protected static function assertResponseRedirectsToUrl(Response $response, string $expectedRedirectUrl): void
-    {
-        self::assertTrue(
-            $response->isRedirect($expectedRedirectUrl),
-            Str\format(
-                'Expected redirect to "%s".' . PHP_EOL . 'Actual redirect url: "%s".',
-                $expectedRedirectUrl,
-                $response->headers->get('Location') ?? '',
-            ),
-        );
     }
 
     /**
