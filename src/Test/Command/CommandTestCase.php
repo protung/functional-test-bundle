@@ -6,7 +6,9 @@ namespace Speicher210\FunctionalTestBundle\Test\Command;
 
 use PHPUnit\Framework\ExpectationFailedException;
 use Psl\Env;
+use Psl\File;
 use Psl\Str;
+use Speicher210\FunctionalTestBundle\CoduoMatcherFactory;
 use Speicher210\FunctionalTestBundle\SnapshotUpdater;
 use Speicher210\FunctionalTestBundle\SnapshotUpdater\DriverConfigurator;
 use Speicher210\FunctionalTestBundle\Test\KernelTestCase;
@@ -14,6 +16,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function count;
 use function file_exists;
 
 abstract class CommandTestCase extends KernelTestCase
@@ -57,7 +60,13 @@ abstract class CommandTestCase extends KernelTestCase
 
         try {
             if (file_exists($expectedFile)) {
-                self::assertStringEqualsFile($expectedFile, $actual);
+                $expected = Str\Byte\trim_right(File\read($expectedFile), "\r\n");
+
+                if (self::outputMatches($expected, $actual)) {
+                    $this->addToAssertionCount(1);
+                } else {
+                    self::assertEquals($expected, $actual);
+                }
             } else {
                 // Commands without output do not need an expected file.
                 self::assertSame('', $actual, Str\format('The command has output, but the expected file "%s" does not exist.', $expectedFile));
@@ -73,6 +82,31 @@ abstract class CommandTestCase extends KernelTestCase
 
             throw $e;
         }
+    }
+
+    /**
+     * Line by line, because php-matcher builds one regular expression from the whole text, and PCRE rejects it when the output is long.
+     */
+    private static function outputMatches(string $expected, string $actual): bool
+    {
+        $expectedLines = Str\Byte\split($expected, "\n");
+        $actualLines   = Str\Byte\split($actual, "\n");
+
+        if (count($expectedLines) !== count($actualLines)) {
+            return false;
+        }
+
+        foreach ($expectedLines as $index => $expectedLine) {
+            if ($expectedLine === $actualLines[$index]) {
+                continue;
+            }
+
+            if (! CoduoMatcherFactory::getTextMatcher()->match($actualLines[$index], $expectedLine)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
