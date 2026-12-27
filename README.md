@@ -162,7 +162,7 @@ tests/Controller/Expected/testUpdatesUser-2.json
 tests/Controller/Expected/testWithDataProvider-some data set-1.json
 ```
 
-Expected files can use any [coduo/php-matcher](https://github.com/coduo/php-matcher) pattern for values that aren't known in advance:
+JSON files can use any [coduo/php-matcher](https://github.com/coduo/php-matcher) pattern for values that aren't known in advance:
 
 ```json
 {
@@ -175,6 +175,19 @@ Expected files can use any [coduo/php-matcher](https://github.com/coduo/php-matc
 
 REST responses and arrays are compared as JSON, console output and form errors as text, Twig templates as HTML, PDFs by text and page images, pages in a browser by [screenshot](#screenshots), and any other string byte by byte with `assertStringEqualsExpectedFile()`.
 REST responses and console output without an expected file must be empty, so tests of commands that print nothing don't need one.
+
+The expected file of a console command can use patterns too, anywhere in its text:
+
+```
+Token @string@ created for John Doe.
+It is number @integer@, valid until @string@.isDateTime()
+```
+
+- **Supported patterns** inside a text are `@string@`, `@wildcard@`, `@integer@`, `@number@`, `@double@`, `@uuid@` and `@ulid@`, with their expanders. A line with any other one, like `@datetime@`, matches only the same line.
+- **One line:** a pattern never matches a line break, and `@string@` needs at least one character. `@integer@` and `@number@` also match when there is no number at all.
+- **The same pattern twice on a line,** first without and then with an expander, like `@string@ @string@.isDateTime()`, never matches. Use `@wildcard@` for the first one.
+- **Blocks of `SymfonyStyle`,** like `success()`, have lines filled up with spaces to the width of the console, which `assertCommand()` sets to 100 columns. When the length of a value changes, end its line with one more `@string@` to match the spaces. The last line of the output doesn't need it, because spaces at the end of the output are removed.
+- **New lines at the end** of the expected file are ignored.
 
 ### Updating expected files
 
@@ -194,6 +207,8 @@ When updating JSON files, the extension keeps what makes snapshots stable:
   The `matcherPatterns` parameter replaces the list of patterns to keep, as a JSON list (default: `Json::DEFAULT_MATCHER_PATTERNS`).
 - **Fixed values** from the `fields` parameter, a JSON object, are always written for those keys, at any depth.
   Use it for values that change on every run, like timestamps.
+
+Text files, like the expected output of a console command, are rewritten as a whole with the actual output, so their patterns are lost: put them back after updating.
 
 To add a new REST snapshot, create the expected file with `{}` as content (the [stub command](#creating-test-stubs) can do this) and run the test with the extension.
 
@@ -237,7 +252,7 @@ The expected file has to exist, even empty, because an assertion on a missing fi
 | `Test\KernelTestCase` | Anything that needs the kernel: services, Doctrine, fixtures, expected files. All other test cases below build on it. |
 | `Test\WebTestCase` | Requests through the `KernelBrowser`, response and [file download](#testing-file-downloads) assertions, upload helpers. |
 | `Test\RestControllerWebTestCase` | REST endpoints with JSON snapshots and authentication. |
-| `Test\Command\CommandTestCase` | Console commands, with the output compared to an expected file. |
+| `Test\Command\CommandTestCase` | Console commands, with the output compared to an expected file, which can use patterns. |
 | `Test\Symfony\Form\FormTypeTestCase` | Form types: submitted data, or errors compared to an expected file. |
 | `Test\Symfony\Validator\ValidatorTestCase` | Constraint validators, with common tests built in. |
 | `Test\Doctrine\DBAL\Types\TypeTestCase` | Custom Doctrine DBAL types, driven by data providers. |
