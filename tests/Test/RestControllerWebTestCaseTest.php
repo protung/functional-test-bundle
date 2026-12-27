@@ -141,6 +141,78 @@ final class RestControllerWebTestCaseTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideNewExpectedFiles(): iterable
+    {
+        yield 'object' => ['{"id":2,"createdAt":"2026-12-27"}', "{\n  \"id\": 2,\n  \"createdAt\": \"@string@\"\n}"];
+        yield 'empty list' => ['[]', '[]'];
+    }
+
+    #[DataProvider('provideNewExpectedFiles')]
+    public function testTheUpdaterCreatesAMissingExpectedFileOfARestRequest(string $content, string $expectedFileContent): void
+    {
+        DriverConfigurator::createDrivers(['createdAt' => '@string@'], []);
+        DriverConfigurator::enableOutputUpdater();
+        $response = new Response($content, headers: ['Content-Type' => 'application/json']);
+
+        try {
+            $this->requestUser($response);
+            self::fail('A response without an expected file has to be empty.');
+        } catch (ExpectationFailedException) {
+            self::assertSame($expectedFileContent, File\read($this->directory . '/Expected/testName-1.json'));
+        }
+
+        $this->requestUser($response);
+    }
+
+    /**
+     * @return iterable<string, array{Response}>
+     */
+    public static function provideResponsesWithoutANewExpectedFile(): iterable
+    {
+        yield 'other status code' => [new Response('{"id":2}', Response::HTTP_CREATED, ['Content-Type' => 'application/json'])];
+        yield 'other content type' => [new Response('{"id":2}', headers: ['Content-Type' => 'application/ld+json'])];
+        yield 'invalid JSON' => [new Response('<h1>Error</h1>', headers: ['Content-Type' => 'application/json'])];
+    }
+
+    #[DataProvider('provideResponsesWithoutANewExpectedFile')]
+    public function testTheUpdaterDoesNotCreateAnExpectedFileFromAnUnexpectedResponse(Response $response): void
+    {
+        DriverConfigurator::createDrivers([], []);
+        DriverConfigurator::enableOutputUpdater();
+
+        $this->expectException(ExpectationFailedException::class);
+
+        try {
+            $this->requestUser($response);
+        } finally {
+            self::assertFileDoesNotExist($this->directory . '/Expected/testName-1.json');
+        }
+    }
+
+    public function testTheUpdaterDoesNotCreateAnExpectedFileForAnEmptyResponse(): void
+    {
+        DriverConfigurator::createDrivers([], []);
+        DriverConfigurator::enableOutputUpdater();
+
+        $this->requestUser(new Response());
+
+        self::assertFileDoesNotExist($this->directory . '/Expected/testName-1.json');
+    }
+
+    public function testAMissingExpectedFileIsNotCreatedWithoutTheUpdater(): void
+    {
+        $this->expectException(ExpectationFailedException::class);
+
+        try {
+            $this->requestUser(new Response('{"id":2}', headers: ['Content-Type' => 'application/json']));
+        } finally {
+            self::assertFileDoesNotExist($this->directory . '/Expected/testName-1.json');
+        }
+    }
+
     public function testTheUpdaterKeepsTheExpectedFileForAnotherContentType(): void
     {
         $expectedFile = $this->createExpectedFile('{"id": 1}');

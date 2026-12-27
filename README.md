@@ -214,7 +214,7 @@ Text files, like the expected output of a console command or the HTML of a respo
 It updates the file as JSON when the file and the response are both JSON, and writes the response as it is otherwise.
 The content of a `BinaryFileResponse` or a `StreamedResponse` is only known after sending it, so nothing is written for them: use [`assertResponseIsFileDownload()`](#testing-file-downloads) instead.
 
-To add a new REST snapshot, create the expected file with `{}` as content (the [stub command](#creating-test-stubs) can do this) and run the test with the extension.
+To add a new REST snapshot, run the test with the extension: a missing expected file is created from the response, if it has the expected status code and content type.
 
 The extension was previously called `RestRequestFailTestExpectedOutputFileUpdater`. The old name still works, but it is deprecated.
 
