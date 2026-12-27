@@ -223,7 +223,8 @@ abstract class RestControllerWebTestCase extends WebTestCase
      */
     protected function assertRestRequest(Request $request, int $expectedStatusCode = Response::HTTP_OK): KernelBrowser
     {
-        $expected = null;
+        $expected     = null;
+        $expectedFile = null;
         if ($expectedStatusCode !== Response::HTTP_NO_CONTENT) {
             $expectedFile = $this->getExpectedResponseContentFile('json');
             if (file_exists($expectedFile)) {
@@ -244,12 +245,28 @@ abstract class RestControllerWebTestCase extends WebTestCase
             $client = $this->makeJsonRequest($request);
         }
 
-        $this->assertRestRequestResponse(
-            $client->getResponse(),
-            $expectedStatusCode,
-            $expected,
-            $expectedOutputContentType,
-        );
+        $response = $client->getResponse();
+
+        try {
+            $this->assertRestRequestResponse(
+                $response,
+                $expectedStatusCode,
+                $expected,
+                $expectedOutputContentType,
+            );
+        } catch (ExpectationFailedException $e) {
+            $comparisonFailure = $e->getComparisonFailure();
+            // Another content type fails with a comparison failure too, but that one is not about the content of the file.
+            $isContentFailure = $comparisonFailure !== null && $response->headers->get('Content-Type') === $expectedOutputContentType;
+            if ($isContentFailure && $expectedFile !== null && DriverConfigurator::isOutputUpdaterEnabled()) {
+                SnapshotUpdater::updateJson(
+                    $comparisonFailure,
+                    $expectedFile,
+                );
+            }
+
+            throw $e;
+        }
 
         $this->clearObjectManager();
 
@@ -314,7 +331,7 @@ abstract class RestControllerWebTestCase extends WebTestCase
                 case 'application/json':
                 case 'application/problem+json':
                 default:
-                    $this->assertJsonContentOutput($response, $expectedOutputContent);
+                    static::assertJsonResponseContent($response, $expectedOutputContent);
                     break;
             }
         } else {
@@ -328,23 +345,6 @@ abstract class RestControllerWebTestCase extends WebTestCase
             $expectedOutputContent,
             Type\string()->coerce($response->getContent()),
         );
-    }
-
-    private function assertJsonContentOutput(Response $response, string $expectedOutputContent): void
-    {
-        try {
-            static::assertJsonResponseContent($response, $expectedOutputContent);
-        } catch (ExpectationFailedException $e) {
-            $comparisonFailure = $e->getComparisonFailure();
-            if ($comparisonFailure !== null && DriverConfigurator::isOutputUpdaterEnabled()) {
-                SnapshotUpdater::updateJson(
-                    $comparisonFailure,
-                    $this->getCurrentExpectedResponseContentFile('json'),
-                );
-            }
-
-            throw $e;
-        }
     }
 
     /**
