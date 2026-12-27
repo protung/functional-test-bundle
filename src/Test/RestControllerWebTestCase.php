@@ -8,8 +8,11 @@ use PHPUnit\Framework\ExpectationFailedException;
 use Psl\File;
 use Psl\Json;
 use Psl\Type;
+use SebastianBergmann\Comparator\ComparisonFailure;
 use Speicher210\FunctionalTestBundle\SnapshotUpdater;
 use Speicher210\FunctionalTestBundle\SnapshotUpdater\DriverConfigurator;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater\Exception\ActualNotSerializable;
+use Speicher210\FunctionalTestBundle\SnapshotUpdater\Exception\ExpectedNotSerializable;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -255,14 +258,18 @@ abstract class RestControllerWebTestCase extends WebTestCase
                 $expectedOutputContentType,
             );
         } catch (ExpectationFailedException $e) {
-            $comparisonFailure = $e->getComparisonFailure();
-            // Another content type fails with a comparison failure too, but that one is not about the content of the file.
-            $isContentFailure = $comparisonFailure !== null && $response->headers->get('Content-Type') === $expectedOutputContentType;
-            if ($isContentFailure && $expectedFile !== null && DriverConfigurator::isOutputUpdaterEnabled()) {
-                SnapshotUpdater::updateJson(
-                    $comparisonFailure,
-                    $expectedFile,
-                );
+            $actual = $response->getContent();
+            // Another status code or content type fails too, but says nothing about the content of the file.
+            $isContentFailure = $response->getStatusCode() === $expectedStatusCode && $response->headers->get('Content-Type') === $expectedOutputContentType;
+            if ($isContentFailure && $actual !== false && $expectedFile !== null && DriverConfigurator::isOutputUpdaterEnabled()) {
+                try {
+                    SnapshotUpdater::updateJson(
+                        new ComparisonFailure($expected !== null ? Json\decode($expected, false) : null, Json\decode($actual, false), '', ''),
+                        $expectedFile,
+                    );
+                } catch (Json\Exception\DecodeException | ActualNotSerializable | ExpectedNotSerializable) {
+                    // A response that is not a JSON object or array can't be an expected file.
+                }
             }
 
             throw $e;
