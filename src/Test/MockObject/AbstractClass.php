@@ -62,15 +62,14 @@ trait AbstractClass
      */
     private function getPropertyReflection(string $objectClass, string $propertyName): ReflectionProperty
     {
-        if (property_exists($objectClass, $propertyName)) {
-            return new ReflectionProperty($objectClass, $propertyName);
-        }
+        $class = $objectClass;
+        do {
+            if (property_exists($class, $propertyName)) {
+                return new ReflectionProperty($class, $propertyName);
+            }
 
-        $parent = get_parent_class($objectClass);
-
-        if ($parent !== false) {
-            return $this->getPropertyReflection($parent, $propertyName);
-        }
+            $class = get_parent_class($class);
+        } while ($class !== false);
 
         throw new InvalidArgumentException(
             Str\format(
